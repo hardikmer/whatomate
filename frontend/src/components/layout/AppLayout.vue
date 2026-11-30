@@ -17,6 +17,7 @@ import { authService } from '@/services/api'
 import OrganizationSwitcher from './OrganizationSwitcher.vue'
 import UserMenu from './UserMenu.vue'
 import ActiveCallPanel from '@/components/calling/ActiveCallPanel.vue'
+import TermsGate from '@/components/layout/TermsGate.vue'
 import { ScrollToTop } from '@/components/shared'
 import { navigationSections, type NavSection } from './navigation'
 
@@ -295,6 +296,7 @@ const handleLogout = async () => {
         </Transition>
       </RouterView>
       <ActiveCallPanel />
+      <TermsGate />
       <ScrollToTop />
     </main>
   </div>

@@ -89,6 +89,11 @@ func enforce(opts RateLimitOpts, r *fastglue.Request, key string) *fastglue.Requ
 	return r
 }
 
+// ClientIP returns the caller's IP address (see extractClientIP).
+func ClientIP(r *fastglue.Request, trustProxy bool) string {
+	return extractClientIP(r, trustProxy)
+}
+
 // extractClientIP returns the client IP address from the request.
 // When trustProxy is true, it checks X-Forwarded-For and X-Real-IP headers first.
 func extractClientIP(r *fastglue.Request, trustProxy bool) string {
