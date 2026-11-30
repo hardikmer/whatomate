@@ -54,6 +54,11 @@ s3_secret = ""
 
 [whatsapp]
 webhook_verify_token = "random-string-change-this"
+# Only when several deployments share one Meta app: the public webhook URL of
+# THIS server. Every number connected here then gets a per-account override so
+# its messages arrive here instead of at the app's default webhook. Leave empty
+# on the deployment that IS the app's default webhook.
+# webhook_override_url = "https://your-domain/api/webhook"
 api_version = "v24.0"
 base_url = "https://graph.facebook.com"
 app_id = ""      # Meta App ID for Embedded Signup

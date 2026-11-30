@@ -630,8 +630,17 @@ func (a *App) ExchangeToken(r *fastglue.Request) error {
 	regErr := a.attemptAutoRegistration(ctx, account, phoneInfo, accessToken, priorStatus)
 
 	// 5. Subscribe app to WABA webhooks
+	var subscribeErr error
 	if err := a.WhatsApp.SubscribeApp(ctx, a.toWhatsAppAccount(account)); err != nil {
 		a.Log.Error("Failed to subscribe app to WABA", "error", err)
+		if a.Config.WhatsApp.WebhookOverrideURL != "" {
+			// This server is not the Meta app's default webhook: without the
+			// override the number would look connected while its messages went
+			// elsewhere. Nothing has been saved yet, so fail the connect.
+			return r.SendErrorEnvelope(fasthttp.StatusBadGateway,
+				"Meta did not accept this server as the number's webhook, so its messages would not arrive here. Nothing was saved; please connect again. ("+err.Error()+")", nil, "")
+		}
+		subscribeErr = err
 	}
 
 	// 6. Encrypt credentials at rest
@@ -674,6 +683,14 @@ func (a *App) ExchangeToken(r *fastglue.Request) error {
 	}
 	if regErr != nil {
 		out["warning"] = "Registration failed: " + regErr.Error()
+	}
+	if subscribeErr != nil {
+		// Shown as well as (not instead of) a registration warning.
+		msg := "Webhook subscription failed, so incoming messages may not arrive: " + subscribeErr.Error()
+		if w, ok := out["warning"].(string); ok && w != "" {
+			msg = w + " " + msg
+		}
+		out["warning"] = msg
 	}
 
 	return r.SendEnvelope(out)

@@ -157,6 +157,11 @@ type WhatsAppConfig struct {
 	AppID              string `koanf:"app_id"`   // WhatsApp App ID for frontend
 	AppSecret          string `koanf:"app_secret"`
 	ConfigID           string `koanf:"config_id"` // WhatsApp Config ID for frontend
+	// WebhookOverrideURL: when several deployments share one Meta app, only one
+	// can be the app's default webhook. Set this (the public /api/webhook URL of
+	// THIS server) on the others, and every number connected here gets a
+	// per-account override so its messages arrive here. Empty = app default.
+	WebhookOverrideURL string `koanf:"webhook_override_url"`
 }
 
 type AIConfig struct {
