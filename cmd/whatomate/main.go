@@ -180,6 +180,11 @@ func runServer(args []string) {
 
 	// Initialize WhatsApp client
 	waClient := whatsapp.NewWithBaseURL(lo, cfg.WhatsApp.BaseURL)
+	if cfg.WhatsApp.WebhookOverrideURL != "" {
+		waClient.WebhookOverrideURL = cfg.WhatsApp.WebhookOverrideURL
+		waClient.WebhookVerifyToken = cfg.WhatsApp.WebhookVerifyToken
+		lo.Info("Numbers connected here get a webhook override", "callback", cfg.WhatsApp.WebhookOverrideURL)
+	}
 
 	// Initialize WebSocket hub
 	wsHub := websocket.NewHub(lo)

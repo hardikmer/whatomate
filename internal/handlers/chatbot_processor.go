@@ -193,6 +193,10 @@ func (a *App) processIncomingMessageFull(phoneNumberID string, msg IncomingTextM
 	}
 	a.saveIncomingMessage(account, contact, msg.ID, messageType, messageText, mediaInfo, replyToWAMID)
 
+	// "STOP" opts the contact out of marketing sends, "START" back in. Done
+	// here so it holds whatever happens next (bot off, chat with an agent).
+	a.applyMarketingKeyword(contact, messageType, messageText)
+
 	// Clear chatbot tracking since client has replied
 	a.ClearContactChatbotTracking(contact.ID)
 
@@ -420,6 +424,7 @@ func (a *App) processIncomingMessageFull(phoneNumberID string, msg IncomingTextM
 				a.logSessionMessage(session.ID, models.DirectionOutgoing, aiResponse, "ai_response")
 			}
 			a.applyAITagActions(contact, actions)
+			a.applyAIOptActions(contact, actions)
 			if len(actions) > 0 {
 				a.DispatchWebhook(account.OrganizationID, models.WebhookEventAIAction, AIActionEventData{
 					ContactID:       contact.ID.String(),

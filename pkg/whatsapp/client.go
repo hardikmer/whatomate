@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/zerodha/logf"
@@ -28,6 +30,13 @@ type Client struct {
 	// with a transient error (see isTransientMetaError). Its length is the
 	// number of retries.
 	retryDelays []time.Duration
+
+	// WebhookOverrideURL, when set, is sent with WebhookVerifyToken as the
+	// WABA's override callback on SubscribeApp, so this server receives the
+	// account's webhooks even though the Meta app's default callback points
+	// at another deployment. Empty keeps the app's default callback.
+	WebhookOverrideURL string
+	WebhookVerifyToken string
 }
 
 // defaultRetryDelays: Meta's transient errors (131000 "Something went wrong")
@@ -619,12 +628,33 @@ type SubscribeAppResponse struct {
 // SubscribeApp subscribes the app to webhooks for the WhatsApp Business Account.
 // This is required after phone number registration to receive incoming messages.
 // Calls POST /{api_version}/{waba_id}/subscribed_apps
+//
+// When WebhookOverrideURL is configured, the same call also points the WABA's
+// webhooks at this server (override_callback_uri + verify_token). If Meta
+// rejects that, the error is returned: it never falls back to subscribing
+// without the override, because the account would then look connected while
+// its messages went to another server.
 func (c *Client) SubscribeApp(ctx context.Context, account *Account) error {
-	url := fmt.Sprintf("%s/%s/%s/subscribed_apps", c.getBaseURL(), account.APIVersion, account.BusinessID)
+	endpoint := fmt.Sprintf("%s/%s/%s/subscribed_apps", c.getBaseURL(), account.APIVersion, account.BusinessID)
 
-	respBody, err := c.doRequest(ctx, http.MethodPost, url, nil, account.AccessToken)
-	if err != nil {
-		return fmt.Errorf("failed to subscribe app to webhooks: %w", err)
+	var respBody []byte
+	var err error
+	if c.WebhookOverrideURL != "" {
+		if c.WebhookVerifyToken == "" {
+			return fmt.Errorf("webhook override URL is set but the webhook verify token is empty")
+		}
+		form := url.Values{}
+		form.Set("override_callback_uri", c.WebhookOverrideURL)
+		form.Set("verify_token", c.WebhookVerifyToken)
+		respBody, err = c.doFormPost(ctx, endpoint, form, account.AccessToken)
+		if err != nil {
+			return fmt.Errorf("failed to point webhooks at %s: %w", c.WebhookOverrideURL, err)
+		}
+	} else {
+		respBody, err = c.doRequest(ctx, http.MethodPost, endpoint, nil, account.AccessToken)
+		if err != nil {
+			return fmt.Errorf("failed to subscribe app to webhooks: %w", err)
+		}
 	}
 
 	var resp SubscribeAppResponse
@@ -636,8 +666,38 @@ func (c *Client) SubscribeApp(ctx context.Context, account *Account) error {
 		return fmt.Errorf("subscription was not successful")
 	}
 
-	c.Log.Info("App subscribed to webhooks", "business_id", account.BusinessID)
+	if c.WebhookOverrideURL != "" {
+		c.Log.Info("App subscribed to webhooks with override callback", "business_id", account.BusinessID, "callback", c.WebhookOverrideURL)
+	} else {
+		c.Log.Info("App subscribed to webhooks", "business_id", account.BusinessID)
+	}
 	return nil
+}
+
+// doFormPost sends a form-encoded POST to the Meta API (the subscribed_apps
+// override fields are form parameters) and returns the body of a 200 reply.
+func (c *Client) doFormPost(ctx context.Context, endpoint string, form url.Values, accessToken string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("request failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, ParseMetaAPIError(resp.StatusCode, respBody)
+	}
+	return respBody, nil
 }
 
 // TokenExchangeResponse represents the response from OAuth token exchange

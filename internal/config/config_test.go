@@ -199,3 +199,17 @@ func TestLoad_EnvMapsMultiWordKeys(t *testing.T) {
 	assert.Equal(t, "admin@example.com", cfg.DefaultAdmin.Email)
 	assert.Equal(t, "db.internal", cfg.Database.Host)
 }
+
+// The webhook override is how a second deployment on the same Meta app gets its
+// own numbers' webhooks. It must be settable from the environment and be empty
+// (today's behaviour) when nothing sets it.
+func TestLoad_WebhookOverrideURL_FromEnvAndEmptyByDefault(t *testing.T) {
+	cfg, err := config.Load("")
+	require.NoError(t, err)
+	assert.Empty(t, cfg.WhatsApp.WebhookOverrideURL)
+
+	t.Setenv("WHATOMATE_WHATSAPP__WEBHOOK_OVERRIDE_URL", "https://inbox.example.com/api/webhook")
+	cfg, err = config.Load("")
+	require.NoError(t, err)
+	assert.Equal(t, "https://inbox.example.com/api/webhook", cfg.WhatsApp.WebhookOverrideURL)
+}
