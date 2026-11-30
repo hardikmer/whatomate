@@ -161,7 +161,8 @@ const initiateSSO = (provider: string) => {
         </Button>
       </div>
 
-      <div class="px-8 pb-8">
+      <!-- CodeKik: logins are created by us per client; public sign-up is off. -->
+      <div v-if="false" class="px-8 pb-8">
         <p class="text-sm text-center text-white/40 light:text-gray-500">
           {{ $t('auth.noAccount') }}
           <RouterLink to="/register" class="text-emerald-400 light:text-emerald-600 hover:underline">
