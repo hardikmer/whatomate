@@ -586,6 +586,8 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 
 	// Current User (all authenticated users)
 	g.GET("/api/me", app.GetCurrentUser)
+	g.GET("/api/terms", app.GetTerms)
+	g.POST("/api/terms/accept", app.AcceptTerms)
 	g.PUT("/api/me/settings", app.UpdateCurrentUserSettings)
 	g.PUT("/api/me/password", app.ChangePassword)
 	g.PUT("/api/me/availability", app.UpdateAvailability)

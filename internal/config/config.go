@@ -30,6 +30,16 @@ type Config struct {
 	Calling      CallingConfig      `koanf:"calling"`
 	TTS          TTSConfig          `koanf:"tts"`
 	Webhooks     WebhooksConfig     `koanf:"webhooks"`
+	Terms        TermsConfig        `koanf:"terms"`
+}
+
+// TermsConfig turns on a terms-of-use screen that every non-super-admin user
+// must accept before using the app. Empty Version means off. Bumping Version
+// asks everyone to accept again. File holds the terms text (plain text or
+// simple markdown), read on each request so edits need no restart.
+type TermsConfig struct {
+	Version string `koanf:"version"`
+	File    string `koanf:"file"`
 }
 
 // WebhooksConfig controls outgoing webhook and custom-action HTTP calls.

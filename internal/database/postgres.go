@@ -64,6 +64,7 @@ func GetMigrationModels() []MigrationModel {
 		{"Team", &models.Team{}},
 		{"TeamMember", &models.TeamMember{}},
 		{"APIKey", &models.APIKey{}},
+		{"TermsAcceptance", &models.TermsAcceptance{}},
 		{"SSOProvider", &models.SSOProvider{}},
 		{"Webhook", &models.Webhook{}},
 		{"CustomAction", &models.CustomAction{}},
