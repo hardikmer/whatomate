@@ -336,7 +336,8 @@ type OrganizationResponse struct {
 	CreatedAt string    `json:"created_at"`
 }
 
-// ListOrganizations returns all organizations (super admin or users with organizations:read)
+// ListOrganizations returns all organizations to super admins, and only the
+// caller's own organizations to other users with organizations:read.
 func (a *App) ListOrganizations(r *fastglue.Request) error {
 	userID, ok := r.RequestCtx.UserValue("user_id").(uuid.UUID)
 	if !ok {
@@ -348,8 +349,17 @@ func (a *App) ListOrganizations(r *fastglue.Request) error {
 		return r.SendErrorEnvelope(fasthttp.StatusForbidden, "Insufficient permissions", nil, "")
 	}
 
+	// Only super admins see every organization. Anyone else (e.g. a client's
+	// manager on a shared multi-tenant server) sees just the organizations
+	// they belong to, so one client never learns about another.
+	q := a.DB.Order("name ASC")
+	if !a.IsSuperAdmin(userID) {
+		q = q.Where("(id IN (?) OR id IN (?))",
+			a.DB.Model(&models.UserOrganization{}).Select("organization_id").Where("user_id = ?", userID),
+			a.DB.Model(&models.User{}).Select("organization_id").Where("id = ?", userID))
+	}
 	var orgs []models.Organization
-	if err := a.DB.Order("name ASC").Find(&orgs).Error; err != nil {
+	if err := q.Find(&orgs).Error; err != nil {
 		a.Log.Error("Failed to list organizations", "error", err)
 		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to list organizations", nil, "")
 	}
