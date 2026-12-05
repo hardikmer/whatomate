@@ -288,6 +288,10 @@ func runServer(args []string) {
 	go slaProcessor.Start(slaCtx)
 	lo.Info("SLA processor started")
 
+	// Answer customer messages the AI skipped while the team was replying
+	// from the phone, once that quiet period is over and nobody answered.
+	go app.StartTeamQuietCatchUp(slaCtx, 5*time.Minute)
+
 	// Start embedded workers
 	var workers []*worker.Worker
 	var workerCancel context.CancelFunc
