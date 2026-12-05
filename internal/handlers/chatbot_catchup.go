@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -97,6 +98,7 @@ type catchUpCandidate struct {
 	OrganizationID uuid.UUID
 	Account        string
 	Content        string
+	CreatedAt      time.Time
 }
 
 func (a *App) runTeamQuietCatchUp(ctx context.Context) {
@@ -110,7 +112,7 @@ func (a *App) runTeamQuietCatchUp(ctx context.Context) {
 	// stayed quiet), and no phone message has been sent since the quiet
 	// period ended.
 	err := a.DB.Raw(`
-		SELECT m.id AS message_id, m.contact_id, m.organization_id, m.whats_app_account AS account, m.content
+		SELECT m.id AS message_id, m.contact_id, m.organization_id, m.whats_app_account AS account, m.content, m.created_at
 		FROM messages m
 		WHERE m.direction = ? AND m.deleted_at IS NULL AND m.content <> ''
 		  AND m.created_at BETWEEN ? AND ?
@@ -165,5 +167,18 @@ func (a *App) catchUpOne(c catchUpCandidate) {
 		return // a scripted flow owns this chat
 	}
 	a.Log.Info("Catch-up: answering a message left unanswered after the team's quiet period", "contact", contact.PhoneNumber, "message_id", c.MessageID)
-	a.replyWithAI(account, &contact, session, settings, c.Content)
+	a.replyWithAI(account, &contact, session, settings, c.Content+lateReplyNote(c.CreatedAt, time.Now()))
+}
+
+// lateReplyMarker starts the note appended to a message answered by the
+// catch-up, so the AI knows it is replying late (trimCurrentMessage strips it
+// when matching the message against the chat history).
+const lateReplyMarker = "\n\n[Late reply note for you, not from the customer:"
+
+func lateReplyNote(received, now time.Time) string {
+	ist := time.FixedZone("IST", 5*3600+1800)
+	return fmt.Sprintf("%s the customer sent this at %s and you are answering it only now, at %s, because nobody replied in between. "+
+		"Begin with a short, natural sorry for the late reply. Plans the team mentioned for a time that has now passed (for example a demo 'today') may be over: "+
+		"don't treat them as still upcoming. If the message is unclear, ask what they meant instead of guessing.]",
+		lateReplyMarker, received.In(ist).Format("2 Jan 15:04"), now.In(ist).Format("2 Jan 15:04"))
 }
