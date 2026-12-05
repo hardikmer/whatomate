@@ -1523,6 +1523,9 @@ func mergeConsecutive(history []models.ChatbotSessionMessage) []models.ChatbotSe
 // trimCurrentMessage drops a trailing incoming message equal to userMessage
 // and caps the result at the last limit entries.
 func trimCurrentMessage(history []models.ChatbotSessionMessage, userMessage string, limit int) []models.ChatbotSessionMessage {
+	if i := strings.Index(userMessage, lateReplyMarker); i >= 0 {
+		userMessage = userMessage[:i] // catch-up note added after the customer's text
+	}
 	if n := len(history); n > 0 && history[n-1].Direction == models.DirectionIncoming && history[n-1].Message == userMessage {
 		history = history[:n-1]
 	}
