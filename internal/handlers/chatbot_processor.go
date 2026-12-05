@@ -390,57 +390,8 @@ func (a *App) processIncomingMessageFull(phoneNumberID string, msg IncomingTextM
 			a.Log.Info("Team is replying from the phone, AI stays quiet", "contact", contact.PhoneNumber)
 			return
 		}
-		a.Log.Info("Attempting AI response", "provider", settings.AI.Provider, "model", settings.AI.Model)
-		aiResponse, err := a.generateAIResponse(settings, session, messageText)
-		if a.teamRepliedFromPhone(contact.ID) {
-			// The team replied while the AI was writing; drop its answer.
-			a.Log.Info("Team replied from the phone during AI generation, dropping AI reply", "contact", contact.PhoneNumber)
+		if a.replyWithAI(account, contact, session, settings, messageText) {
 			return
-		}
-		aiResponse, actions := extractAIActions(aiResponse)
-		aiResponse, handoff, handoffNote := extractAIHandoff(aiResponse)
-		if !handoff && aiPromisesHumanPattern.MatchString(aiResponse) {
-			// The reply tells the contact a person will follow up but the
-			// model left out the marker. Hand off anyway, so the promise
-			// reaches a human instead of being silently dropped.
-			a.Log.Info("AI reply promises a human without a handoff marker, handing off", "contact", contact.PhoneNumber)
-			handoff = true
-		}
-		if err == nil && aiNoReplyPattern.MatchString(aiResponse) {
-			// The prompt decided this message needs no answer (e.g. another
-			// business's auto-reply). Send nothing, not even the fallback.
-			a.Log.Info("AI chose not to reply", "contact", contact.PhoneNumber)
-			return
-		}
-		if err != nil {
-			a.Log.Error("AI response failed", "error", err, "provider", settings.AI.Provider, "model", settings.AI.Model)
-			// Fall through to default response
-		} else if aiResponse = trimEmptyReply(aiResponse); aiResponse != "" || handoff {
-			a.Log.Info("AI response generated successfully", "response_length", len(aiResponse), "handoff", handoff)
-			if aiResponse != "" {
-				if err := a.sendAndSaveTextMessage(account, contact, aiResponse); err != nil {
-					a.Log.Error("Failed to send AI response", "error", err, "contact", contact.PhoneNumber)
-				}
-				a.logSessionMessage(session.ID, models.DirectionOutgoing, aiResponse, "ai_response")
-			}
-			a.applyAITagActions(contact, actions)
-			a.applyAIOptActions(contact, actions)
-			if len(actions) > 0 {
-				a.DispatchWebhook(account.OrganizationID, models.WebhookEventAIAction, AIActionEventData{
-					ContactID:       contact.ID.String(),
-					ContactPhone:    contact.PhoneNumber,
-					ContactName:     contact.ProfileName,
-					WhatsAppAccount: account.Name,
-					Action:          actions[0],
-					Actions:         actions,
-				})
-			}
-			if handoff {
-				a.createTransferToQueueWithNotes(account, contact, models.TransferSourceAI, handoffNote)
-			}
-			return
-		} else {
-			a.Log.Warn("AI returned empty response")
 		}
 	} else {
 		a.Log.Info("AI not configured", "ai_enabled", settings.AI.Enabled, "has_provider", settings.AI.Provider != "", "has_api_key", settings.AI.APIKey != "")
