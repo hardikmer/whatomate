@@ -269,6 +269,9 @@ func (a *App) UpdateChatbotSettings(r *fastglue.Request) error {
 	if err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
 	}
+	if !a.HasPermission(userID, models.ResourceSettingsChatbot, models.ActionWrite, orgID) {
+		return r.SendErrorEnvelope(fasthttp.StatusForbidden, "You don't have permission to change this", nil, "")
+	}
 
 	var req struct {
 		Enabled                      *bool              `json:"enabled"`
@@ -368,6 +371,9 @@ func (a *App) UpdateChatbotSettings(r *fastglue.Request) error {
 		req.ClientAutoCloseMessage != nil
 	aiTouched := req.AIEnabled != nil || req.AIProvider != nil || req.AIAPIKey != nil ||
 		req.AIModel != nil || req.AIMaxTokens != nil || req.AISystemPrompt != nil
+	if aiTouched && !a.HasPermission(userID, models.ResourceChatbotAI, models.ActionWrite, orgID) {
+		return r.SendErrorEnvelope(fasthttp.StatusForbidden, "You don't have permission to change the AI settings", nil, "")
+	}
 
 	// Update fields if provided
 	if req.Enabled != nil {
@@ -615,6 +621,9 @@ func (a *App) CreateKeywordRule(r *fastglue.Request) error {
 	if err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
 	}
+	if !a.HasPermission(userID, models.ResourceChatbotKeywords, models.ActionWrite, orgID) {
+		return r.SendErrorEnvelope(fasthttp.StatusForbidden, "You don't have permission to change this", nil, "")
+	}
 
 	var req struct {
 		Name            string              `json:"name"`
@@ -722,6 +731,9 @@ func (a *App) UpdateKeywordRule(r *fastglue.Request) error {
 	orgID, userID, err := a.getOrgAndUserID(r)
 	if err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+	if !a.HasPermission(userID, models.ResourceChatbotKeywords, models.ActionWrite, orgID) {
+		return r.SendErrorEnvelope(fasthttp.StatusForbidden, "You don't have permission to change this", nil, "")
 	}
 
 	id, err := parsePathUUID(r, "id", "rule")
@@ -1268,6 +1280,9 @@ func (a *App) CreateAIContext(r *fastglue.Request) error {
 	if err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
 	}
+	if !a.HasPermission(userID, models.ResourceChatbotAI, models.ActionWrite, orgID) {
+		return r.SendErrorEnvelope(fasthttp.StatusForbidden, "You don't have permission to change the AI knowledge", nil, "")
+	}
 
 	var req struct {
 		Name            string             `json:"name"`
@@ -1367,6 +1382,9 @@ func (a *App) UpdateAIContext(r *fastglue.Request) error {
 	if err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
 	}
+	if !a.HasPermission(userID, models.ResourceChatbotAI, models.ActionWrite, orgID) {
+		return r.SendErrorEnvelope(fasthttp.StatusForbidden, "You don't have permission to change the AI knowledge", nil, "")
+	}
 
 	id, err := parsePathUUID(r, "id", "context")
 	if err != nil {
@@ -1438,6 +1456,9 @@ func (a *App) DeleteAIContext(r *fastglue.Request) error {
 	orgID, userID, err := a.getOrgAndUserID(r)
 	if err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+	if !a.HasPermission(userID, models.ResourceChatbotAI, models.ActionWrite, orgID) {
+		return r.SendErrorEnvelope(fasthttp.StatusForbidden, "You don't have permission to change the AI knowledge", nil, "")
 	}
 
 	id, err := parsePathUUID(r, "id", "context")
