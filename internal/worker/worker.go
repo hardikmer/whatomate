@@ -116,7 +116,7 @@ func (w *Worker) HandleRecipientJob(ctx context.Context, job *queue.RecipientJob
 	}
 
 	// Send template message
-	waMessageID, err := w.sendTemplateMessage(ctx, &account, campaign.Template, recipient, campaign.HeaderMediaID, campaign.HeaderMediaFilename)
+	waMessageID, err := w.sendTemplateMessage(ctx, &account, campaign.Template, recipient, campaign.HeaderMediaID, campaign.HeaderMediaFilename, campaign.ButtonParams)
 
 	// Create Message record
 	message := models.Message{
@@ -253,7 +253,7 @@ func (w *Worker) checkCampaignCompletion(ctx context.Context, campaignID, organi
 }
 
 // sendTemplateMessage sends a template message via WhatsApp Cloud API
-func (w *Worker) sendTemplateMessage(ctx context.Context, account *models.WhatsAppAccount, template *models.Template, recipient *models.BulkMessageRecipient, campaignHeaderMediaID, campaignHeaderMediaFilename string) (string, error) {
+func (w *Worker) sendTemplateMessage(ctx context.Context, account *models.WhatsAppAccount, template *models.Template, recipient *models.BulkMessageRecipient, campaignHeaderMediaID, campaignHeaderMediaFilename string, campaignButtonParams models.JSONB) (string, error) {
 	waAccount := account.ToWAAccount()
 
 	// Resolve body parameters into a map for BuildTemplateComponents
@@ -294,6 +294,18 @@ func (w *Worker) sendTemplateMessage(ctx context.Context, account *models.WhatsA
 	if err != nil {
 		return "", fmt.Errorf("failed to build template components: %w", err)
 	}
+	// Dynamic URL button values: the campaign's, overridden per recipient.
+	buttonParams := map[string]string{}
+	for k, v := range campaignButtonParams {
+		buttonParams[k] = fmt.Sprintf("%v", v)
+	}
+	for k, v := range recipient.ButtonParams {
+		if s := fmt.Sprintf("%v", v); s != "" {
+			buttonParams[k] = s
+		}
+	}
+	components = append(components, whatsapp.ButtonURLParamsToComponents(buttonParams, template.Buttons)...)
+
 	// Add auto-generated button components (Flow needs flow_token)
 	flowComponents := whatsapp.AutoButtonComponents(template.Buttons)
 	components = append(components, flowComponents...)

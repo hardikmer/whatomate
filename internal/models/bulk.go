@@ -9,25 +9,29 @@ import (
 // BulkMessageCampaign represents a bulk message campaign
 type BulkMessageCampaign struct {
 	BaseModel
-	OrganizationID       uuid.UUID      `gorm:"type:uuid;index;not null" json:"organization_id"`
-	WhatsAppAccount      string         `gorm:"size:100;index;not null" json:"whatsapp_account"` // References WhatsAppAccount.Name
-	Name                 string         `gorm:"size:255;not null" json:"name"`
-	TemplateID           uuid.UUID      `gorm:"type:uuid;not null" json:"template_id"`
-	HeaderMediaID        string         `gorm:"type:text" json:"header_media_id"`         // Meta media ID (from uploaded media)
-	HeaderMediaFilename  string         `gorm:"type:text" json:"header_media_filename"`   // Original filename
-	HeaderMediaMimeType  string         `gorm:"type:text" json:"header_media_mime_type"`  // MIME type (image/jpeg, video/mp4, etc.)
-	HeaderMediaLocalPath string         `gorm:"type:text" json:"header_media_local_path"` // Local file path for preview
-	Status               CampaignStatus `gorm:"size:20;default:'draft'" json:"status"`    // draft, queued, processing, completed, failed
-	TotalRecipients      int            `gorm:"default:0" json:"total_recipients"`
-	SentCount            int            `gorm:"default:0" json:"sent_count"`
-	DeliveredCount       int            `gorm:"default:0" json:"delivered_count"`
-	ReadCount            int            `gorm:"default:0" json:"read_count"`
-	FailedCount          int            `gorm:"default:0" json:"failed_count"`
-	ScheduledAt          *time.Time     `json:"scheduled_at,omitempty"`
-	StartedAt            *time.Time     `json:"started_at,omitempty"`
-	CompletedAt          *time.Time     `json:"completed_at,omitempty"`
-	CreatedBy            uuid.UUID      `gorm:"type:uuid;not null" json:"created_by"`
-	UpdatedByID          *uuid.UUID     `gorm:"type:uuid" json:"updated_by_id,omitempty"`
+	OrganizationID       uuid.UUID `gorm:"type:uuid;index;not null" json:"organization_id"`
+	WhatsAppAccount      string    `gorm:"size:100;index;not null" json:"whatsapp_account"` // References WhatsAppAccount.Name
+	Name                 string    `gorm:"size:255;not null" json:"name"`
+	TemplateID           uuid.UUID `gorm:"type:uuid;not null" json:"template_id"`
+	HeaderMediaID        string    `gorm:"type:text" json:"header_media_id"`         // Meta media ID (from uploaded media)
+	HeaderMediaFilename  string    `gorm:"type:text" json:"header_media_filename"`   // Original filename
+	HeaderMediaMimeType  string    `gorm:"type:text" json:"header_media_mime_type"`  // MIME type (image/jpeg, video/mp4, etc.)
+	HeaderMediaLocalPath string    `gorm:"type:text" json:"header_media_local_path"` // Local file path for preview
+	// ButtonParams fills dynamic URL buttons (https://site.com/{{1}}):
+	// button index ("0", "1", ...) -> value, the same for every recipient
+	// unless a recipient has its own.
+	ButtonParams    JSONB          `gorm:"type:jsonb;default:'{}'" json:"button_params"`
+	Status          CampaignStatus `gorm:"size:20;default:'draft'" json:"status"` // draft, queued, processing, completed, failed
+	TotalRecipients int            `gorm:"default:0" json:"total_recipients"`
+	SentCount       int            `gorm:"default:0" json:"sent_count"`
+	DeliveredCount  int            `gorm:"default:0" json:"delivered_count"`
+	ReadCount       int            `gorm:"default:0" json:"read_count"`
+	FailedCount     int            `gorm:"default:0" json:"failed_count"`
+	ScheduledAt     *time.Time     `json:"scheduled_at,omitempty"`
+	StartedAt       *time.Time     `json:"started_at,omitempty"`
+	CompletedAt     *time.Time     `json:"completed_at,omitempty"`
+	CreatedBy       uuid.UUID      `gorm:"type:uuid;not null" json:"created_by"`
+	UpdatedByID     *uuid.UUID     `gorm:"type:uuid" json:"updated_by_id,omitempty"`
 
 	// Relations
 	Organization *Organization          `gorm:"foreignKey:OrganizationID" json:"organization,omitempty"`
@@ -53,7 +57,8 @@ type BulkMessageRecipient struct {
 	// are separate values — keeping them in a dedicated map avoids that
 	// collision. Empty when the template has no header variable.
 	HeaderParams      JSONB         `gorm:"type:jsonb;default:'{}'" json:"header_params"`
-	Status            MessageStatus `gorm:"size:20;default:'pending'" json:"status"` // pending, sent, delivered, read, failed
+	ButtonParams      JSONB         `gorm:"type:jsonb;default:'{}'" json:"button_params"` // per-recipient override of the campaign's ButtonParams
+	Status            MessageStatus `gorm:"size:20;default:'pending'" json:"status"`      // pending, sent, delivered, read, failed
 	WhatsAppMessageID string        `gorm:"column:whats_app_message_id;size:100;index" json:"whatsapp_message_id,omitempty"`
 	MessageID         *uuid.UUID    `gorm:"type:uuid" json:"message_id,omitempty"`
 	ErrorMessage      string        `gorm:"type:text" json:"error_message"`
