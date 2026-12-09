@@ -86,6 +86,7 @@ interface Campaign {
   header_media_id?: string
   header_media_filename?: string
   header_media_mime_type?: string
+  button_params?: Record<string, string>
   status: string
   total_recipients: number
   sent_count: number
@@ -114,6 +115,7 @@ interface Template {
   body_content?: string
   header_type?: string
   header_content?: string
+  buttons?: Array<{ type?: string; text?: string; url?: string }>
 }
 
 interface Recipient {
@@ -151,7 +153,15 @@ const form = ref({
   whatsapp_account: '',
   template_id: '',
   scheduled_at: '',
+  button_params: {} as Record<string, string>,
 })
+
+// Link buttons whose URL ends in a variable (https://site.com/{{1}}): every
+// message needs a value for it, or Meta rejects the send.
+const dynamicLinkButtons = computed(() =>
+  (selectedTemplate.value?.buttons || [])
+    .map((b, i) => ({ index: String(i), text: b.text || '', url: b.url || '', prefix: (b.url || '').split('{' + '{')[0], type: (b.type || '').toUpperCase() }))
+    .filter(b => b.type === 'URL' && b.url.includes('{{')))
 
 const breadcrumbs = computed(() => [
   { label: t('nav.campaigns', 'Campaigns'), href: '/campaigns' },
@@ -380,6 +390,7 @@ function syncForm() {
     whatsapp_account: campaign.value.whatsapp_account || '',
     template_id: campaign.value.template_id || '',
     scheduled_at: campaign.value.scheduled_at ? campaign.value.scheduled_at.slice(0, 16) : '',
+    button_params: { ...(campaign.value.button_params || {}) },
   }
 }
 
@@ -425,6 +436,9 @@ async function save() {
       whatsapp_account: form.value.whatsapp_account || undefined,
       template_id: form.value.template_id || undefined,
       scheduled_at: form.value.scheduled_at || undefined,
+      button_params: Object.fromEntries(
+        dynamicLinkButtons.value.map(b => [b.index, (form.value.button_params[b.index] || '').trim()]),
+      ),
     }
     if (isNew.value) {
       const response = await campaignsService.create(payload)
@@ -1068,6 +1082,16 @@ onUnmounted(() => {
               </SelectItem>
             </SelectContent>
           </Select>
+        </div>
+
+        <!-- Values for link buttons with a variable URL -->
+        <div v-for="btn in dynamicLinkButtons" :key="'btn-' + btn.index" class="space-y-1.5">
+          <Label class="text-xs">Link button value: "{{ btn.text }}"</Label>
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs text-muted-foreground truncate max-w-[45%]" :title="btn.url">{{ btn.prefix }}</span>
+            <Input v-model="form.button_params[btn.index]" :disabled="!isDraft" placeholder="e.g. Tea-County-Munnar/" class="h-8" />
+          </div>
+          <p class="text-[11px] text-muted-foreground">Added to the end of the link for every recipient. Required to start the campaign.</p>
         </div>
 
         <!-- Media Upload Section -->

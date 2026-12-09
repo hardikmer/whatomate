@@ -491,7 +491,7 @@ func TestWorker_sendTemplateMessage_BuildsComponents(t *testing.T) {
 		},
 	}
 
-	msgID, err := w.sendTemplateMessage(context.Background(), account, template, recipient, "", "")
+	msgID, err := w.sendTemplateMessage(context.Background(), account, template, recipient, "", "", nil)
 	require.NoError(t, err)
 	assert.Equal(t, "wamid.test123", msgID)
 
@@ -544,7 +544,7 @@ func TestWorker_sendTemplateMessage_HeaderParamsTakePrecedence(t *testing.T) {
 		TemplateParams: models.JSONB{"1": "BODY-VAL"},
 	}
 
-	_, err := w.sendTemplateMessage(context.Background(), account, template, recipient, "", "")
+	_, err := w.sendTemplateMessage(context.Background(), account, template, recipient, "", "", nil)
 	require.NoError(t, err)
 
 	components := capturedBody["template"].(map[string]any)["components"].([]any)
@@ -596,7 +596,7 @@ func TestWorker_sendTemplateMessage_HeaderParamsFallbackToTemplateParams(t *test
 		TemplateParams: models.JSONB{"season": "Summer", "name": "Alex"},
 	}
 
-	_, err := w.sendTemplateMessage(context.Background(), account, template, recipient, "", "")
+	_, err := w.sendTemplateMessage(context.Background(), account, template, recipient, "", "", nil)
 	require.NoError(t, err)
 
 	components := capturedBody["template"].(map[string]any)["components"].([]any)
@@ -648,7 +648,7 @@ func TestWorker_sendTemplateMessage_NoParams(t *testing.T) {
 		TemplateParams: nil, // No params
 	}
 
-	msgID, err := w.sendTemplateMessage(context.Background(), account, template, recipient, "", "")
+	msgID, err := w.sendTemplateMessage(context.Background(), account, template, recipient, "", "", nil)
 	require.NoError(t, err)
 	assert.Equal(t, "wamid.test456", msgID)
 

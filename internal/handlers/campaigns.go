@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,8 @@ type CampaignRequest struct {
 	TemplateID      string     `json:"template_id" validate:"required"`
 	HeaderMediaID   string     `json:"header_media_id"`
 	ScheduledAt     *time.Time `json:"scheduled_at"`
+	// ButtonParams fills dynamic URL buttons: button index -> value.
+	ButtonParams map[string]string `json:"button_params"`
 }
 
 // CampaignResponse represents campaign in API responses
@@ -39,6 +42,7 @@ type CampaignResponse struct {
 	HeaderMediaID       string                `json:"header_media_id,omitempty"`
 	HeaderMediaFilename string                `json:"header_media_filename,omitempty"`
 	HeaderMediaMimeType string                `json:"header_media_mime_type,omitempty"`
+	ButtonParams        map[string]string     `json:"button_params,omitempty"`
 	Status              models.CampaignStatus `json:"status"`
 	TotalRecipients     int                   `json:"total_recipients"`
 	SentCount           int                   `json:"sent_count"`
@@ -59,6 +63,7 @@ type RecipientRequest struct {
 	PhoneNumber    string         `json:"phone_number" validate:"required"`
 	RecipientName  string         `json:"recipient_name"`
 	TemplateParams map[string]any `json:"template_params"`
+	ButtonParams   map[string]any `json:"button_params"` // dynamic URL button values for this recipient
 	// HeaderParams carries the value for a TEXT-header variable (max 1 per
 	// Meta), keyed by the variable's name. Kept separate from TemplateParams
 	// so a positional header {{1}} doesn't collide with body {{1}}.
@@ -122,6 +127,7 @@ func (a *App) ListCampaigns(r *fastglue.Request) error {
 			HeaderMediaID:       c.HeaderMediaID,
 			HeaderMediaFilename: c.HeaderMediaFilename,
 			HeaderMediaMimeType: c.HeaderMediaMimeType,
+			ButtonParams:        jsonbStrings(c.ButtonParams),
 			Status:              c.Status,
 			TotalRecipients:     c.TotalRecipients,
 			SentCount:           c.SentCount,
@@ -176,6 +182,7 @@ func (a *App) CreateCampaign(r *fastglue.Request) error {
 		Name:            req.Name,
 		TemplateID:      templateID,
 		HeaderMediaID:   req.HeaderMediaID,
+		ButtonParams:    stringsJSONB(req.ButtonParams),
 		Status:          models.CampaignStatusDraft,
 		ScheduledAt:     req.ScheduledAt,
 		CreatedBy:       userID,
@@ -201,6 +208,7 @@ func (a *App) CreateCampaign(r *fastglue.Request) error {
 		HeaderMediaID:       campaign.HeaderMediaID,
 		HeaderMediaFilename: campaign.HeaderMediaFilename,
 		HeaderMediaMimeType: campaign.HeaderMediaMimeType,
+		ButtonParams:        jsonbStrings(campaign.ButtonParams),
 		Status:              campaign.Status,
 		TotalRecipients:     campaign.TotalRecipients,
 		SentCount:           campaign.SentCount,
@@ -242,6 +250,7 @@ func (a *App) GetCampaign(r *fastglue.Request) error {
 		HeaderMediaID:       campaign.HeaderMediaID,
 		HeaderMediaFilename: campaign.HeaderMediaFilename,
 		HeaderMediaMimeType: campaign.HeaderMediaMimeType,
+		ButtonParams:        jsonbStrings(campaign.ButtonParams),
 		Status:              campaign.Status,
 		TotalRecipients:     campaign.TotalRecipients,
 		SentCount:           campaign.SentCount,
@@ -300,6 +309,7 @@ func (a *App) UpdateCampaign(r *fastglue.Request) error {
 	updates := map[string]any{
 		"name":          req.Name,
 		"scheduled_at":  req.ScheduledAt,
+		"button_params": stringsJSONB(req.ButtonParams),
 		"updated_by_id": userID,
 	}
 
@@ -334,6 +344,7 @@ func (a *App) UpdateCampaign(r *fastglue.Request) error {
 		HeaderMediaID:       campaign.HeaderMediaID,
 		HeaderMediaFilename: campaign.HeaderMediaFilename,
 		HeaderMediaMimeType: campaign.HeaderMediaMimeType,
+		ButtonParams:        jsonbStrings(campaign.ButtonParams),
 		Status:              campaign.Status,
 		TotalRecipients:     campaign.TotalRecipients,
 		SentCount:           campaign.SentCount,
@@ -439,6 +450,19 @@ func (a *App) StartCampaign(r *fastglue.Request) error {
 		var template models.Template
 		if err := a.DB.Where("id = ? AND organization_id = ?", campaign.TemplateID, orgID).First(&template).Error; err != nil {
 			return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Campaign template no longer exists", nil, "")
+		}
+		// A link button like https://site.com/{{1}} needs a value, or Meta
+		// rejects every message. Refuse to start instead.
+		for _, idx := range dynamicURLButtonIndexes(template.Buttons) {
+			if strings.TrimSpace(fmt.Sprint(campaign.ButtonParams[idx])) != "" && campaign.ButtonParams[idx] != nil {
+				continue
+			}
+			for _, rec := range recipients {
+				if v, ok := rec.ButtonParams[idx]; !ok || strings.TrimSpace(fmt.Sprint(v)) == "" {
+					return r.SendErrorEnvelope(fasthttp.StatusBadRequest,
+						"This template's link button needs a value. Fill \"Link button value\" in the campaign and save, then start again.", nil, "")
+				}
+			}
 		}
 	}
 
@@ -683,6 +707,7 @@ func (a *App) ImportRecipients(r *fastglue.Request) error {
 			RecipientName:  rec.RecipientName,
 			TemplateParams: models.JSONB(rec.TemplateParams),
 			HeaderParams:   models.JSONB(rec.HeaderParams),
+			ButtonParams:   models.JSONB(rec.ButtonParams),
 			Status:         models.MessageStatusPending,
 		}
 	}
@@ -1157,4 +1182,43 @@ func sanitizeFilename(name string) string {
 		name = "unnamed"
 	}
 	return name
+}
+
+// dynamicURLButtonIndexes returns the indexes ("0", "1", ...) of URL buttons
+// whose link has a variable part ({{1}}) that each send must fill.
+func dynamicURLButtonIndexes(buttons models.JSONBArray) []string {
+	var out []string
+	for i, raw := range buttons {
+		btn, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		t, _ := btn["type"].(string)
+		u, _ := btn["url"].(string)
+		if strings.EqualFold(t, "URL") && strings.Contains(u, "{{") {
+			out = append(out, strconv.Itoa(i))
+		}
+	}
+	return out
+}
+
+func stringsJSONB(m map[string]string) models.JSONB {
+	out := models.JSONB{}
+	for k, v := range m {
+		if v = strings.TrimSpace(v); v != "" {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+func jsonbStrings(j models.JSONB) map[string]string {
+	if len(j) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(j))
+	for k, v := range j {
+		out[k] = fmt.Sprint(v)
+	}
+	return out
 }
