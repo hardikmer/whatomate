@@ -293,6 +293,32 @@ const manualEntryFormat = computed(() => {
   return `phone_number, name, ${labels.join(', ')}`
 })
 
+// What each column means, so "name" (the contact's name in the inbox) is not
+// mistaken for the template's {{1}}. Each template value is shown with the
+// words around it in the message, e.g. param1 -> "Hello {{1}},".
+const recipientColumnGuide = computed(() => {
+  const guide: { label: string; meaning: string }[] = [
+    { label: 'phone_number', meaning: 'with country code, e.g. 919824755569' },
+    { label: 'name', meaning: 'contact name saved in the inbox (not used in the message)' },
+  ]
+  if (templateHeaderParamName.value) {
+    guide.push({ label: `header (${templateHeaderParamName.value})`, meaning: 'value in the message heading' })
+  }
+  const body = selectedTemplate.value?.body_content || ''
+  for (const p of templateBodyParamNames.value) {
+    const token = '{' + '{' + p + '}' + '}'
+    const at = body.indexOf(token)
+    let meaning = 'template value'
+    if (at >= 0) {
+      const before = body.slice(Math.max(0, at - 28), at).split('\n').pop() || ''
+      const after = body.slice(at + token.length, at + token.length + 12).split('\n')[0]
+      meaning = `fills "…${before}${token}${after}…"`
+    }
+    guide.push({ label: /^\d+$/.test(p) ? `param${p}` : p, meaning })
+  }
+  return guide
+})
+
 // Status helpers
 function getStatusIcon(status: string) {
   switch (status) {
@@ -640,9 +666,14 @@ const manualInputValidation = computed(() => {
     // match the template so values don't shift into the wrong slot.
     const provided = parts.slice(2).filter((p: string) => p.length > 0).length
     if (expectedCount > 0 && provided < expectedCount) {
+      // The usual mistake: treating the name column as the template's first
+      // value. Show the fixed line so it can be copied.
+      const looksLikeMissingName = provided === expectedCount - 1 && parts[1]
       invalidLines.push({
         lineNumber: i + 1,
-        reason: `Need ${expectedCount} parameter value${expectedCount === 1 ? '' : 's'} after the name column, got ${provided}. Format: ${manualEntryFormat.value}`,
+        reason: looksLikeMissingName
+          ? `The 2nd column is the contact name, and the ${expectedCount} message values come after it. If the name is also the first value, write it twice: ${[parts[0], parts[1], ...parts.slice(1)].join(', ')}`
+          : `Need ${expectedCount} message value${expectedCount === 1 ? '' : 's'} after the contact name, got ${provided}. Format: ${manualEntryFormat.value}`,
       })
       continue
     }
@@ -1390,6 +1421,11 @@ onUnmounted(() => {
             <p class="text-[10px] text-muted-foreground mb-1">
               {{ $t('campaigns.recipientFormatNote', 'One recipient per line. Name is optional. Template parameters must match the selected template.') }}
             </p>
+            <ul v-if="recipientColumnGuide.length > 2" class="text-[11px] text-muted-foreground mb-1 space-y-0.5">
+              <li v-for="col in recipientColumnGuide" :key="col.label">
+                <code class="text-[10px] bg-muted px-1 rounded">{{ col.label }}</code> {{ col.meaning }}
+              </li>
+            </ul>
             <Textarea
               v-model="recipientsInput"
               :placeholder="recipientPlaceholder"
