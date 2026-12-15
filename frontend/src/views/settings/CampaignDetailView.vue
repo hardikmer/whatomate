@@ -161,7 +161,9 @@ const form = ref({
 const dynamicLinkButtons = computed(() =>
   (selectedTemplate.value?.buttons || [])
     .map((b, i) => ({ index: String(i), text: b.text || '', url: b.url || '', prefix: (b.url || '').split('{' + '{')[0], type: (b.type || '').toUpperCase() }))
-    .filter(b => b.type === 'URL' && b.url.includes('{{')))
+    // Authentication copy-code buttons (whatsapp.com/otp/...) take the code
+    // from the message's first value, so they need no link value here.
+    .filter(b => b.type === 'URL' && b.url.includes('{' + '{') && !b.url.toLowerCase().includes('whatsapp.com/otp')))
 
 const breadcrumbs = computed(() => [
   { label: t('nav.campaigns', 'Campaigns'), href: '/campaigns' },
@@ -1114,6 +1116,13 @@ onUnmounted(() => {
             </SelectContent>
           </Select>
         </div>
+
+        <!-- Where the template's own values are filled in -->
+        <p v-if="templateParamNames.length > 0" class="text-[11px] text-muted-foreground -mt-1">
+          This template has {{ templateParamNames.length }} value{{ templateParamNames.length === 1 ? '' : 's' }}
+          ({{ templateParamNames.map(p => p === 'header' ? 'heading' : (/^\d+$/.test(p) ? 'param' + p : p)).join(', ') }}),
+          filled per recipient in <strong>Add Recipients</strong> below.
+        </p>
 
         <!-- Values for link buttons with a variable URL -->
         <div v-for="btn in dynamicLinkButtons" :key="'btn-' + btn.index" class="space-y-1.5">

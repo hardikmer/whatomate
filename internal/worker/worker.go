@@ -304,6 +304,21 @@ func (w *Worker) sendTemplateMessage(ctx context.Context, account *models.WhatsA
 			buttonParams[k] = s
 		}
 	}
+	// Authentication copy-code buttons need the code itself: the message's
+	// first value ({{1}}) for this recipient.
+	for i, raw := range template.Buttons {
+		btn, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		u, _ := btn["url"].(string)
+		key := fmt.Sprintf("%d", i)
+		if strings.Contains(strings.ToLower(u), "whatsapp.com/otp") && buttonParams[key] == "" {
+			if code := bodyParams["1"]; code != "" {
+				buttonParams[key] = code
+			}
+		}
+	}
 	components = append(components, whatsapp.ButtonURLParamsToComponents(buttonParams, template.Buttons)...)
 
 	// Add auto-generated button components (Flow needs flow_token)
