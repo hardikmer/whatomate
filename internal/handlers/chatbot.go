@@ -376,6 +376,7 @@ func (a *App) UpdateChatbotSettings(r *fastglue.Request) error {
 	}
 
 	// Update fields if provided
+	wasEnabled := settings.IsEnabled
 	if req.Enabled != nil {
 		settings.IsEnabled = *req.Enabled
 	}
@@ -524,6 +525,20 @@ func (a *App) UpdateChatbotSettings(r *fastglue.Request) error {
 
 	// Invalidate caches
 	a.InvalidateChatbotSettingsCache(orgID)
+
+	// Chats handed to the queue only because the bot was off (and that no
+	// agent has picked up) go back to the bot when it is switched on;
+	// otherwise those contacts stay "paused" and keyword rules never fire.
+	if !wasEnabled && settings.IsEnabled {
+		now := time.Now()
+		res := a.DB.Model(&models.AgentTransfer{}).
+			Where("organization_id = ? AND status = ? AND source = ? AND agent_id IS NULL",
+				orgID, models.TransferStatusActive, models.TransferSourceChatbotDisabled).
+			Updates(map[string]any{"status": models.TransferStatusResumed, "resumed_at": now, "resumed_by": userID})
+		if res.RowsAffected > 0 {
+			a.Log.Info("Bot switched on: resumed chats queued while it was off", "org_id", orgID, "count", res.RowsAffected)
+		}
+	}
 	a.InvalidateSLASettingsCache() // SLA settings are part of chatbot settings
 
 	// Emit per-tab audit entries. LogAudit is a no-op when no fields changed.

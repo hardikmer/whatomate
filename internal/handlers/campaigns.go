@@ -1195,7 +1195,9 @@ func dynamicURLButtonIndexes(buttons models.JSONBArray) []string {
 		}
 		t, _ := btn["type"].(string)
 		u, _ := btn["url"].(string)
-		if strings.EqualFold(t, "URL") && strings.Contains(u, "{{") {
+		// Authentication copy-code buttons (whatsapp.com/otp/...) carry the
+		// code itself, filled from the message's first value, not a link value.
+		if strings.EqualFold(t, "URL") && strings.Contains(u, "{{") && !isOTPButtonURL(u) {
 			out = append(out, strconv.Itoa(i))
 		}
 	}
@@ -1221,4 +1223,10 @@ func jsonbStrings(j models.JSONB) map[string]string {
 		out[k] = fmt.Sprint(v)
 	}
 	return out
+}
+
+// isOTPButtonURL reports whether a template button URL is WhatsApp's
+// authentication copy-code link.
+func isOTPButtonURL(u string) bool {
+	return strings.Contains(strings.ToLower(u), "whatsapp.com/otp")
 }
