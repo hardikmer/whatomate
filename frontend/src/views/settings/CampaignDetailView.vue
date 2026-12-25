@@ -300,7 +300,7 @@ const manualEntryFormat = computed(() => {
 // words around it in the message, e.g. param1 -> "Hello {{1}},".
 const recipientColumnGuide = computed(() => {
   const guide: { label: string; meaning: string }[] = [
-    { label: 'phone_number', meaning: 'with country code, e.g. 919824755569' },
+    { label: 'phone_number', meaning: 'with country code, e.g. 919876543210' },
     { label: 'name', meaning: 'contact name saved in the inbox (not used in the message)' },
   ]
   if (templateHeaderParamName.value) {
