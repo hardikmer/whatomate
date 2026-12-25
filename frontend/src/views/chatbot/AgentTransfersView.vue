@@ -56,6 +56,10 @@ const selectedTeamFilter = ref<string>('all')
 // custom roles with the right permissions still see the agent-only view.
 const isAdminOrManager = computed(() => authStore.hasPermission('transfers', 'write'))
 const currentUserId = computed(() => authStore.user?.id)
+// Assigning to somebody else needs the staff list (users:read). Without it the
+// user can still take a waiting transfer themselves ("Pick up").
+const canListAgents = computed(() => authStore.hasPermission('users', 'read'))
+const pickingId = ref<string | null>(null)
 
 const myTransfers = computed(() =>
   transfersStore.transfers.filter(t =>
@@ -110,8 +114,7 @@ watch(activeTab, async (newTab) => {
 
 onMounted(async () => {
   await Promise.all([fetchTransfers(), fetchTeams(), fetchAllowQueuePickup()])
-  // Always try to fetch agents for admin/manager - the API will reject if unauthorized
-  if (isAdminOrManager.value) {
+  if (isAdminOrManager.value && canListAgents.value) {
     await fetchAgents()
   }
   // No polling - WebSocket handles real-time updates
@@ -195,6 +198,24 @@ async function pickNextTransfer() {
     toast.error(getErrorMessage(error, t('agentTransfers.failedPickTransfer')))
   } finally {
     isPicking.value = false
+  }
+}
+
+// Take one specific waiting transfer and open its chat.
+async function pickUpTransfer(transfer: AgentTransfer) {
+  if (!currentUserId.value) return
+  pickingId.value = transfer.id
+  try {
+    await chatbotService.assignTransfer(transfer.id, currentUserId.value)
+    toast.success(t('agentTransfers.transferPicked'), {
+      description: t('agentTransfers.assignedToContact', { contact: transfer.contact_name || transfer.phone_number })
+    })
+    router.push(`/chat/${transfer.contact_id}`)
+  } catch (err) {
+    toast.error(getErrorMessage(err, t('agentTransfers.failedPickTransfer')))
+    await fetchTransfers()
+  } finally {
+    pickingId.value = null
   }
 }
 
@@ -576,7 +597,12 @@ function formatTimeRemaining(deadline: string | undefined): string {
                           </Badge>
                         </TableCell>
                         <TableCell class="text-right space-x-2">
-                          <Button size="sm" variant="outline" @click="openAssignDialog(transfer)">
+                          <Button v-if="!canListAgents" size="sm" :disabled="pickingId !== null" @click="pickUpTransfer(transfer)">
+                            <Loader2 v-if="pickingId === transfer.id" class="h-4 w-4 mr-1 animate-spin" />
+                            <UserPlus v-else class="h-4 w-4 mr-1" />
+                            {{ $t('agentTransfers.pickUp', 'Pick up') }}
+                          </Button>
+                          <Button v-else size="sm" variant="outline" @click="openAssignDialog(transfer)">
                             <UserPlus class="h-4 w-4 mr-1" />
                             {{ $t('agentTransfers.assign') }}
                           </Button>
@@ -660,7 +686,7 @@ function formatTimeRemaining(deadline: string | undefined): string {
                           </Badge>
                         </TableCell>
                         <TableCell class="text-right space-x-2">
-                          <IconButton :icon="UserPlus" :label="$t('agentTransfers.assign')" variant="outline" size="sm" @click="openAssignDialog(transfer)" />
+                          <IconButton v-if="canListAgents" :icon="UserPlus" :label="$t('agentTransfers.assign')" variant="outline" size="sm" @click="openAssignDialog(transfer)" />
                           <IconButton :icon="MessageSquare" :label="$t('agentTransfers.chat')" variant="outline" size="sm" @click="viewChat(transfer)" />
                           <IconButton :icon="Play" :label="$t('agentTransfers.resumeChatbot')" variant="outline" size="sm" :disabled="isResuming" @click="openResumeDialog(transfer)" />
                         </TableCell>

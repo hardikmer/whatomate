@@ -1866,6 +1866,7 @@
     "title": "Transfers",
     "subtitle": "Manage agent transfers and queue",
     "waitingInQueue": "{count} waiting in queue",
+    "pickUp": "Pick up",
     "pickNext": "Pick Next",
     "queuePickupDisabled": "Queue pickup is disabled by your administrator",
     "myTransfers": "My Transfers",
